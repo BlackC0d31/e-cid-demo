@@ -1,0 +1,522 @@
+// Configurazione API
+const API_BASE = window.location.origin;
+
+// Stato dell'applicazione
+let currentStep = 1;
+let sinistroId = null;
+let userData = null;
+let uploadedFiles = [];
+let mediaRecorder = null;
+let audioChunks = [];
+
+// Signature pads
+let signaturePadA, signaturePadB;
+let isDrawingA = false, isDrawingB = false;
+
+// Inizializzazione
+document.addEventListener('DOMContentLoaded', () => {
+    initializeApp();
+    setupEventListeners();
+    setupSignaturePads();
+});
+
+async function initializeApp() {
+    // Controlla se c'è un token NFC nell'URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const token = urlParams.get('token');
+    
+    if (token) {
+        await loadUserData(token);
+    } else {
+        showInfo('Avvicina la card NFC per iniziare', 'info');
+    }
+    
+    // Imposta data/ora corrente
+    const now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    document.getElementById('dataOra').value = now.toISOString().slice(0, 16);
+}
+
+async function loadUserData(token) {
+    try {
+        showInfo('Caricamento dati da NFC...', 'info');
+        
+        const response = await fetch(`${API_BASE}/api/user/${token}`);
+        const result = await response.json();
+        
+        if (result.success) {
+            userData = result.data;
+            populateUserA(userData);
+            hideInfo();
+            showSuccess('Dati caricati con successo!');
+        } else {
+            showInfo('Token non valido', 'error');
+        }
+    } catch (error) {
+        console.error('Errore caricamento dati:', error);
+        showInfo('Errore durante il caricamento dei dati', 'error');
+    }
+}
+
+function populateUserA(data) {
+    document.getElementById('nomeA').value = data.nome;
+    document.getElementById('cognomeA').value = data.cognome;
+    document.getElementById('targaA').value = data.targa;
+    document.getElementById('veicoloA').value = `${data.marca} ${data.modello}`;
+    document.getElementById('polizzaA').value = data.numeroPolizza;
+    document.getElementById('compagniaA').value = data.compagnia;
+    document.getElementById('telefonoA').value = data.telefono;
+    document.getElementById('emailA').value = data.email;
+}
+
+function setupEventListeners() {
+    // Navigation buttons
+    document.getElementById('btnNext').addEventListener('click', nextStep);
+    document.getElementById('btnPrev').addEventListener('click', prevStep);
+    document.getElementById('btnSubmit').addEventListener('click', submitForm);
+    
+    // Voice recording
+    document.getElementById('btnRecord').addEventListener('click', toggleRecording);
+    
+    // File upload
+    document.getElementById('btnUpload').addEventListener('click', () => {
+        document.getElementById('fileInput').click();
+    });
+    document.getElementById('fileInput').addEventListener('change', handleFileUpload);
+}
+
+function setupSignaturePads() {
+    const canvasA = document.getElementById('signatureA');
+    const canvasB = document.getElementById('signatureB');
+    
+    // Set canvas size
+    canvasA.width = canvasA.offsetWidth;
+    canvasA.height = 200;
+    canvasB.width = canvasB.offsetWidth;
+    canvasB.height = 200;
+    
+    signaturePadA = canvasA.getContext('2d');
+    signaturePadB = canvasB.getContext('2d');
+    
+    setupCanvas(canvasA, signaturePadA, 'A');
+    setupCanvas(canvasB, signaturePadB, 'B');
+}
+
+function setupCanvas(canvas, ctx, type) {
+    let isDrawing = false;
+    let lastX = 0;
+    let lastY = 0;
+    
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    
+    canvas.addEventListener('mousedown', startDrawing);
+    canvas.addEventListener('mousemove', draw);
+    canvas.addEventListener('mouseup', stopDrawing);
+    canvas.addEventListener('mouseout', stopDrawing);
+    
+    // Touch events
+    canvas.addEventListener('touchstart', handleTouch);
+    canvas.addEventListener('touchmove', handleTouch);
+    canvas.addEventListener('touchend', stopDrawing);
+    
+    function startDrawing(e) {
+        isDrawing = true;
+        [lastX, lastY] = [e.offsetX, e.offsetY];
+    }
+    
+    function draw(e) {
+        if (!isDrawing) return;
+        
+        ctx.beginPath();
+        ctx.moveTo(lastX, lastY);
+        ctx.lineTo(e.offsetX, e.offsetY);
+        ctx.stroke();
+        [lastX, lastY] = [e.offsetX, e.offsetY];
+        
+        updateSignatureStatus(type, true);
+    }
+    
+    function stopDrawing() {
+        isDrawing = false;
+    }
+    
+    function handleTouch(e) {
+        e.preventDefault();
+        const touch = e.touches[0];
+        const rect = canvas.getBoundingClientRect();
+        const x = touch.clientX - rect.left;
+        const y = touch.clientY - rect.top;
+        
+        if (e.type === 'touchstart') {
+            isDrawing = true;
+            [lastX, lastY] = [x, y];
+        } else if (e.type === 'touchmove' && isDrawing) {
+            ctx.beginPath();
+            ctx.moveTo(lastX, lastY);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+            [lastX, lastY] = [x, y];
+            updateSignatureStatus(type, true);
+        }
+    }
+}
+
+function clearSignature(type) {
+    const canvas = document.getElementById(`signature${type}`);
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    updateSignatureStatus(type, false);
+}
+
+function updateSignatureStatus(type, signed) {
+    const statusEl = document.getElementById(`statusFirma${type}`);
+    if (signed) {
+        statusEl.innerHTML = '<span class="status-signed">✓ Firmato</span>';
+    } else {
+        statusEl.innerHTML = '<span class="status-pending">⏳ In attesa di firma</span>';
+    }
+}
+
+function nextStep() {
+    if (currentStep === 1) {
+        // Validate section A (should be auto-filled)
+        if (!document.getElementById('nomeA').value) {
+            showError('Avvicina la card NFC per caricare i dati');
+            return;
+        }
+        showSection('section-b');
+        currentStep = 2;
+    } else if (currentStep === 2) {
+        // Validate section B
+        if (!validateSectionB()) {
+            showError('Compila tutti i campi obbligatori del Conducente B');
+            return;
+        }
+        showSection('section-details');
+        currentStep = 3;
+    } else if (currentStep === 3) {
+        // Validate details
+        if (!validateDetails()) {
+            showError('Compila tutti i campi obbligatori dei dettagli');
+            return;
+        }
+        showSection('section-sign');
+        currentStep = 4;
+    }
+    
+    updateProgress();
+    updateButtons();
+}
+
+function prevStep() {
+    if (currentStep > 1) {
+        currentStep--;
+        const sections = ['section-a', 'section-b', 'section-details', 'section-sign'];
+        showSection(sections[currentStep - 1]);
+        updateProgress();
+        updateButtons();
+    }
+}
+
+function showSection(sectionId) {
+    document.querySelectorAll('.form-section').forEach(section => {
+        section.style.display = 'none';
+    });
+    document.getElementById(sectionId).style.display = 'block';
+}
+
+function updateProgress() {
+    const progress = (currentStep / 4) * 100;
+    document.getElementById('progress-bar').style.width = `${progress}%`;
+    
+    document.querySelectorAll('.step').forEach((step, index) => {
+        if (index < currentStep) {
+            step.classList.add('active');
+        } else {
+            step.classList.remove('active');
+        }
+    });
+}
+
+function updateButtons() {
+    const btnPrev = document.getElementById('btnPrev');
+    const btnNext = document.getElementById('btnNext');
+    const btnSubmit = document.getElementById('btnSubmit');
+    
+    btnPrev.style.display = currentStep > 1 ? 'block' : 'none';
+    btnNext.style.display = currentStep < 4 ? 'block' : 'none';
+    btnSubmit.style.display = currentStep === 4 ? 'block' : 'none';
+}
+
+function validateSectionB() {
+    const required = ['nomeB', 'cognomeB', 'targaB', 'polizzaB', 'compagniaB', 'telefonoB'];
+    return required.every(id => document.getElementById(id).value.trim() !== '');
+}
+
+function validateDetails() {
+    return document.getElementById('dataOra').value && 
+           document.getElementById('luogo').value.trim() !== '';
+}
+
+// Voice recording
+async function toggleRecording() {
+    const btn = document.getElementById('btnRecord');
+    const status = document.getElementById('recording-status');
+    
+    if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mediaRecorder = new MediaRecorder(stream);
+            audioChunks = [];
+            
+            mediaRecorder.ondataavailable = (event) => {
+                audioChunks.push(event.data);
+            };
+            
+            mediaRecorder.onstop = async () => {
+                const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+                await transcribeAudio(audioBlob);
+                stream.getTracks().forEach(track => track.stop());
+            };
+            
+            mediaRecorder.start();
+            btn.textContent = '⏹️ Stop Registrazione';
+            btn.style.background = 'linear-gradient(135deg, #f44336, #d32f2f)';
+            status.style.display = 'block';
+        } catch (error) {
+            showError('Impossibile accedere al microfono');
+            console.error('Error accessing microphone:', error);
+        }
+    } else {
+        mediaRecorder.stop();
+        btn.textContent = '🎤 Registra Descrizione Vocale';
+        btn.style.background = 'linear-gradient(135deg, #ff6b6b, #ff5252)';
+        status.style.display = 'none';
+    }
+}
+
+async function transcribeAudio(audioBlob) {
+    try {
+        showInfo('Trascrizione in corso...', 'info');
+        
+        // Simulate transcription (in production use real API)
+        const response = await fetch(`${API_BASE}/api/audio/transcribe`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ audioData: 'base64_audio_data' })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            document.getElementById('descrizione').value = result.trascrizione;
+            hideInfo();
+            showSuccess('Trascrizione completata!');
+        }
+    } catch (error) {
+        console.error('Transcription error:', error);
+        showError('Errore durante la trascrizione');
+    }
+}
+
+// File upload
+async function handleFileUpload(e) {
+    const files = Array.from(e.target.files);
+    
+    if (files.length === 0) return;
+    
+    const formData = new FormData();
+    files.forEach(file => {
+        formData.append('foto', file);
+    });
+    
+    try {
+        showInfo('Caricamento foto...', 'info');
+        
+        const response = await fetch(`${API_BASE}/api/upload`, {
+            method: 'POST',
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            uploadedFiles = [...uploadedFiles, ...result.files];
+            displayPreviews();
+            hideInfo();
+            showSuccess(`${files.length} foto caricate!`);
+        }
+    } catch (error) {
+        console.error('Upload error:', error);
+        showError('Errore durante il caricamento');
+    }
+}
+
+function displayPreviews() {
+    const container = document.getElementById('preview-container');
+    container.innerHTML = '';
+    
+    uploadedFiles.forEach((file, index) => {
+        const div = document.createElement('div');
+        div.className = 'preview-item';
+        div.innerHTML = `
+            <img src="${API_BASE}${file.url}" alt="Foto ${index + 1}">
+            <button class="remove-btn" onclick="removeFile(${index})">×</button>
+        `;
+        container.appendChild(div);
+    });
+}
+
+function removeFile(index) {
+    uploadedFiles.splice(index, 1);
+    displayPreviews();
+}
+
+// Submit form
+async function submitForm() {
+    // Validate signatures
+    const canvasA = document.getElementById('signatureA');
+    const canvasB = document.getElementById('signatureB');
+    
+    if (isCanvasBlank(canvasA) || isCanvasBlank(canvasB)) {
+        showError('Entrambi i conducenti devono firmare');
+        return;
+    }
+    
+    try {
+        showInfo('Invio modulo CAI...', 'info');
+        
+        // Collect all data
+        const formData = {
+            conducenteA: {
+                nome: document.getElementById('nomeA').value,
+                cognome: document.getElementById('cognomeA').value,
+                targa: document.getElementById('targaA').value,
+                veicolo: document.getElementById('veicoloA').value,
+                polizza: document.getElementById('polizzaA').value,
+                compagnia: document.getElementById('compagniaA').value,
+                telefono: document.getElementById('telefonoA').value,
+                email: document.getElementById('emailA').value
+            },
+            conducenteB: {
+                nome: document.getElementById('nomeB').value,
+                cognome: document.getElementById('cognomeB').value,
+                targa: document.getElementById('targaB').value,
+                veicolo: document.getElementById('veicoloB').value,
+                polizza: document.getElementById('polizzaB').value,
+                compagnia: document.getElementById('compagniaB').value,
+                telefono: document.getElementById('telefonoB').value,
+                email: document.getElementById('emailB').value
+            },
+            dettagli: {
+                dataOra: document.getElementById('dataOra').value,
+                luogo: document.getElementById('luogo').value,
+                descrizione: document.getElementById('descrizione').value,
+                danniA: getSelectedCheckboxes('danniA'),
+                danniB: getSelectedCheckboxes('danniB')
+            },
+            foto: uploadedFiles,
+            firme: {
+                firmaA: canvasA.toDataURL(),
+                firmaB: canvasB.toDataURL()
+            }
+        };
+        
+        // Create sinistro
+        const response = await fetch(`${API_BASE}/api/sinistri`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(formData)
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            sinistroId = result.sinistroId;
+            
+            // Sign documents
+            await signDocument('A');
+            await signDocument('B');
+            
+            // Finalize
+            await finalizeSinistro();
+        }
+    } catch (error) {
+        console.error('Submit error:', error);
+        showError('Errore durante l\'invio del modulo');
+    }
+}
+
+async function signDocument(type) {
+    const response = await fetch(`${API_BASE}/api/firma`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            sinistroId: sinistroId,
+            firmatario: type === 'A' ? 
+                `${document.getElementById('nomeA').value} ${document.getElementById('cognomeA').value}` :
+                `${document.getElementById('nomeB').value} ${document.getElementById('cognomeB').value}`,
+            tipo: 'firma_elettronica_semplice'
+        })
+    });
+    
+    return response.json();
+}
+
+async function finalizeSinistro() {
+    const response = await fetch(`${API_BASE}/api/sinistri/${sinistroId}/finalizza`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+    });
+    
+    const result = await response.json();
+    
+    if (result.success) {
+        hideInfo();
+        showSuccessModal(result.numeroProtocollo);
+    }
+}
+
+function getSelectedCheckboxes(name) {
+    const checkboxes = document.querySelectorAll(`input[name="${name}"]:checked`);
+    return Array.from(checkboxes).map(cb => cb.value);
+}
+
+function isCanvasBlank(canvas) {
+    const ctx = canvas.getContext('2d');
+    const pixelBuffer = new Uint32Array(
+        ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer
+    );
+    return !pixelBuffer.some(color => color !== 0);
+}
+
+// UI helpers
+function showInfo(message, type = 'info') {
+    const infoBox = document.getElementById('nfc-info');
+    infoBox.style.background = type === 'error' ? '#ffebee' : '#e3f2fd';
+    infoBox.style.borderColor = type === 'error' ? '#f44336' : '#2196f3';
+    infoBox.querySelector('.info-content h3').textContent = message;
+    infoBox.querySelector('.info-content p').textContent = '';
+    infoBox.style.display = 'flex';
+}
+
+function hideInfo() {
+    document.getElementById('nfc-info').style.display = 'none';
+}
+
+function showSuccess(message) {
+    // You could implement a toast notification here
+    console.log('✓', message);
+}
+
+function showError(message) {
+    alert('⚠️ ' + message);
+}
+
+function showSuccessModal(protocollo) {
+    document.getElementById('protocollo').textContent = protocollo;
+    document.getElementById('successModal').classList.add('show');
+}
+

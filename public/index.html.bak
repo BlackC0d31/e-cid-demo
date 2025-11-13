@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E-CID Demo - Modulo CAI Digitale</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="logo">
+                <h1>🚗 E-CID</h1>
+                <p class="subtitle">Electronic Claim Incident Digital</p>
+            </div>
+            <div class="status" id="status">
+                <span class="status-badge">Bozza</span>
+            </div>
+        </header>
+
+        <!-- Sezione info NFC -->
+        <div class="info-box" id="nfc-info">
+            <div class="info-icon">📱</div>
+            <div class="info-content">
+                <h3>Avvicina la card NFC</h3>
+                <p>Il modulo verrà precompilato automaticamente</p>
+            </div>
+        </div>
+
+        <!-- Progress bar -->
+        <div class="progress-container">
+            <div class="progress-bar" id="progress-bar"></div>
+        </div>
+        <div class="progress-steps">
+            <div class="step active" data-step="1">
+                <div class="step-number">1</div>
+                <div class="step-label">Dati A</div>
+            </div>
+            <div class="step" data-step="2">
+                <div class="step-number">2</div>
+                <div class="step-label">Dati B</div>
+            </div>
+            <div class="step" data-step="3">
+                <div class="step-number">3</div>
+                <div class="step-label">Dettagli</div>
+            </div>
+            <div class="step" data-step="4">
+                <div class="step-number">4</div>
+                <div class="step-label">Firma</div>
+            </div>
+        </div>
+
+        <form id="cai-form">
+            <!-- SEZIONE CONDUCENTE A (Precompilato da NFC) -->
+            <section class="form-section" id="section-a">
+                <h2>👤 Conducente A (Precompilato da NFC)</h2>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Nome</label>
+                        <input type="text" id="nomeA" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label>Cognome</label>
+                        <input type="text" id="cognomeA" readonly>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Targa</label>
+                        <input type="text" id="targaA" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label>Marca/Modello</label>
+                        <input type="text" id="veicoloA" readonly>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Numero Polizza</label>
+                        <input type="text" id="polizzaA" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label>Compagnia</label>
+                        <input type="text" id="compagniaA" readonly>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Telefono</label>
+                        <input type="text" id="telefonoA" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label>Email</label>
+                        <input type="email" id="emailA" readonly>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SEZIONE CONDUCENTE B -->
+            <section class="form-section" id="section-b" style="display: none;">
+                <h2>👤 Conducente B</h2>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Nome *</label>
+                        <input type="text" id="nomeB" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Cognome *</label>
+                        <input type="text" id="cognomeB" required>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Targa *</label>
+                        <input type="text" id="targaB" required placeholder="es. XY789ZW">
+                    </div>
+                    <div class="form-group">
+                        <label>Marca/Modello</label>
+                        <input type="text" id="veicoloB" placeholder="es. Volkswagen Golf">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Numero Polizza *</label>
+                        <input type="text" id="polizzaB" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Compagnia *</label>
+                        <input type="text" id="compagniaB" required>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Telefono *</label>
+                        <input type="tel" id="telefonoB" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Email</label>
+                        <input type="email" id="emailB">
+                    </div>
+                </div>
+            </section>
+
+            <!-- SEZIONE DETTAGLI SINISTRO -->
+            <section class="form-section" id="section-details" style="display: none;">
+                <h2>📋 Dettagli del Sinistro</h2>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Data e Ora *</label>
+                        <input type="datetime-local" id="dataOra" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Luogo *</label>
+                        <input type="text" id="luogo" required placeholder="es. Via Roma 45, Milano">
+                    </div>
+                </div>
+
+                <!-- Registrazione vocale -->
+                <div class="form-group">
+                    <label>Descrizione Dinamica</label>
+                    <div class="voice-recorder">
+                        <button type="button" id="btnRecord" class="btn-voice">
+                            🎤 Registra Descrizione Vocale
+                        </button>
+                        <div id="recording-status" style="display: none;">
+                            <span class="recording-pulse">⏺️</span> Registrazione in corso...
+                        </div>
+                    </div>
+                    <textarea id="descrizione" rows="5" placeholder="Descrivere la dinamica dell'incidente..."></textarea>
+                </div>
+
+                <!-- Upload foto -->
+                <div class="form-group">
+                    <label>Fotografie dei Danni</label>
+                    <div class="upload-area" id="upload-area">
+                        <input type="file" id="fileInput" accept="image/*" multiple style="display: none;">
+                        <button type="button" id="btnUpload" class="btn-upload">
+                            📷 Carica Foto
+                        </button>
+                        <p class="upload-hint">Massimo 10 foto, 10MB ciascuna</p>
+                    </div>
+                    <div id="preview-container" class="preview-container"></div>
+                </div>
+
+                <!-- Danni rilevati -->
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Danni Veicolo A</label>
+                        <div class="checkbox-group">
+                            <label><input type="checkbox" name="danniA" value="anteriore"> Anteriore</label>
+                            <label><input type="checkbox" name="danniA" value="posteriore"> Posteriore</label>
+                            <label><input type="checkbox" name="danniA" value="laterale_sx"> Laterale SX</label>
+                            <label><input type="checkbox" name="danniA" value="laterale_dx"> Laterale DX</label>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Danni Veicolo B</label>
+                        <div class="checkbox-group">
+                            <label><input type="checkbox" name="danniB" value="anteriore"> Anteriore</label>
+                            <label><input type="checkbox" name="danniB" value="posteriore"> Posteriore</label>
+                            <label><input type="checkbox" name="danniB" value="laterale_sx"> Laterale SX</label>
+                            <label><input type="checkbox" name="danniB" value="laterale_dx"> Laterale DX</label>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SEZIONE FIRMA DIGITALE -->
+            <section class="form-section" id="section-sign" style="display: none;">
+                <h2>✍️ Firma Digitale</h2>
+                
+                <div class="signature-box">
+                    <h3>Firma Conducente A</h3>
+                    <canvas id="signatureA" class="signature-pad"></canvas>
+                    <button type="button" class="btn-clear" onclick="clearSignature('A')">🗑️ Cancella</button>
+                    <div class="signature-status" id="statusFirmaA">
+                        <span class="status-pending">⏳ In attesa di firma</span>
+                    </div>
+                </div>
+
+                <div class="signature-box">
+                    <h3>Firma Conducente B</h3>
+                    <canvas id="signatureB" class="signature-pad"></canvas>
+                    <button type="button" class="btn-clear" onclick="clearSignature('B')">🗑️ Cancella</button>
+                    <div class="signature-status" id="statusFirmaB">
+                        <span class="status-pending">⏳ In attesa di firma</span>
+                    </div>
+                </div>
+
+                <div class="warning-box">
+                    <strong>⚠️ Attenzione:</strong> Firmando digitalmente, confermi la veridicità dei dati inseriti.
+                    La firma ha valore legale ai sensi del CAD (D.Lgs. 82/2005).
+                </div>
+            </section>
+
+            <!-- Navigation buttons -->
+            <div class="navigation">
+                <button type="button" id="btnPrev" class="btn btn-secondary" style="display: none;">
+                    ← Indietro
+                </button>
+                <button type="button" id="btnNext" class="btn btn-primary">
+                    Avanti →
+                </button>
+                <button type="button" id="btnSubmit" class="btn btn-success" style="display: none;">
+                    ✓ Invia Modulo CAI
+                </button>
+            </div>
+        </form>
+
+        <!-- Modal successo -->
+        <div id="successModal" class="modal">
+            <div class="modal-content">
+                <div class="success-icon">✅</div>
+                <h2>Modulo CAI Inviato con Successo!</h2>
+                <p>Il tuo sinistro è stato registrato e inviato alla compagnia assicurativa.</p>
+                <div class="protocol-info">
+                    <strong>Numero Protocollo:</strong>
+                    <div id="protocollo" class="protocol-number"></div>
+                </div>
+                <button class="btn btn-primary" onclick="location.reload()">Nuovo Sinistro</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
+
